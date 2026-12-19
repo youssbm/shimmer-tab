@@ -97,7 +97,7 @@ export const defaults: Settings = {
     themeColor: "",
     bangs: true,
     searchShown: true,
-    focusSearch: false,
+    focusSearch: true,
     logoShown: true,
     chromeLogo: false,
     engine: "browser",
