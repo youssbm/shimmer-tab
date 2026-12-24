@@ -13,7 +13,8 @@
         "favicon",
         "tabs",
         "bookmarks",
-        "history"
+        "history",
+        "sessions"
     ],
     "host_permissions": [
         "https://svgl.app/*"
@@ -25,8 +26,7 @@
         "128": "icon-128.png"
     },
     "optional_permissions": [
-        "topSites",
-        "sessions"
+        "topSites"
     ],
     "optional_host_permissions": [
         "https://*/*",

@@ -1,0 +1,288 @@
+/* The command panel (App.svelte, .panel-mode). Its colors sit on :root, so browser colors and
+   picture colors, which theme.ts writes inline, still win. */
+:root[data-panel] {
+    --bg-surface: #f3f4f6;
+    --bg-gradient-start: #f3f4f6;
+    --bg-gradient-end: #dfe2e7;
+    --primary: #14171a;
+    --secondary: #444b53;
+    --tertiary: #596069;
+    --helium-elevated: #8a5200;
+    --panel-surface: #ffffff;
+    --panel-shadow: rgb(20 23 26 / 0.12);
+    --panel-line: color-mix(in srgb, var(--bg-surface) 86%, var(--primary));
+    --panel-active: color-mix(in srgb, var(--panel-surface) 91%, var(--primary));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-panel]:not([data-light]) {
+        --bg-surface: #0e0f11;
+        --bg-gradient-start: #0e0f11;
+        --bg-gradient-end: #22252b;
+        --primary: #e8e9eb;
+        --secondary: #b4b9bf;
+        --tertiary: #9aa0a6;
+        --helium-elevated: #f2b84b;
+        --panel-surface: color-mix(in srgb, var(--bg-surface) 96%, var(--primary));
+        --panel-shadow: rgb(0 0 0 / 0.45);
+    }
+}
+
+/* a wallpaper that forces the dark scheme */
+:root[data-panel][data-dark] {
+    --bg-surface: #0e0f11;
+    --bg-gradient-start: #0e0f11;
+    --bg-gradient-end: #22252b;
+    --primary: #e8e9eb;
+    --secondary: #b4b9bf;
+    --tertiary: #9aa0a6;
+    --helium-elevated: #f2b84b;
+    --panel-surface: color-mix(in srgb, var(--bg-surface) 96%, var(--primary));
+    --panel-shadow: rgb(0 0 0 / 0.45);
+}
+
+/* one screen, never more: the list takes what is left and scrolls inside the panel */
+main.shell.panel-mode {
+    --row: 44px;
+    justify-content: flex-start;
+    height: 100vh;
+    min-height: 0;
+    gap: clamp(10px, 2.4vh, 24px);
+    padding: clamp(16px, 6vh, 52px) 16px 24px;
+}
+
+main.shell.panel-mode > .panel-head {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    width: min(100%, 760px);
+    font-variant-numeric: tabular-nums;
+}
+
+.panel-head .panel-time {
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.panel-head .panel-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--secondary);
+    font-size: 15px;
+}
+
+.panel-head .wi {
+    display: inline-flex;
+}
+
+:root[data-picture] .panel-head {
+    text-shadow: var(--text-halo);
+}
+
+main.shell.panel-mode > .search {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: 0;
+    width: min(100%, 760px);
+    overflow: hidden;
+    border: 1px solid var(--panel-line);
+    border-radius: 14px;
+    background: var(--panel-surface);
+    box-shadow: 0 24px 60px var(--panel-shadow);
+    transition: none;
+}
+
+/* the bar is the panel's first row, not a box of its own */
+main.shell.panel-mode > .search .input-field {
+    --input-font-size: 20px;
+    --input-icon-size: 22px;
+    flex-shrink: 0;
+    min-height: 68px;
+    padding: 0 22px;
+    border: 0;
+    border-bottom: 1px solid var(--panel-line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+}
+
+main.shell.panel-mode > .search .panel-typed,
+main.shell.panel-mode > .search .places .bang-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    height: var(--row);
+    padding: 0 14px !important;
+    border: 0;
+    border-radius: 8px;
+    color: var(--primary);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+}
+
+main.shell.panel-mode > .search .panel-typed {
+    flex-shrink: 0;
+    width: auto;
+    margin: 8px 8px 0;
+    background: none;
+}
+
+main.shell.panel-mode > .search .panel-typed.active,
+main.shell.panel-mode > .search .places .bang-item.active {
+    background: var(--panel-active) !important;
+}
+
+main.shell.panel-mode > .search .bang-list {
+    position: static;
+    flex: 0 1 auto;
+    min-height: 0;
+    padding: 0 8px 8px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+}
+
+main.shell.panel-mode > .search .bang-list:not(.places) {
+    padding-top: 8px;
+}
+
+main.shell.panel-mode .panel-group {
+    padding: 14px 14px 6px;
+    color: var(--tertiary);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* a light tile, so black site marks still show on the dark panel */
+main.shell.panel-mode .panel-tile {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: #f3f4f5;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+}
+
+main.shell.panel-mode .panel-tile.plain {
+    background: transparent;
+    box-shadow: none;
+    color: var(--tertiary);
+}
+
+main.shell.panel-mode .panel-tile.plain svg {
+    width: 17px;
+    height: 17px;
+}
+
+main.shell.panel-mode > .search .places .place-title {
+    flex: 0 1 auto;
+    max-width: 55%;
+}
+
+main.shell.panel-mode > .search .places .place-url {
+    color: var(--tertiary);
+    font-size: 13px;
+}
+
+main.shell.panel-mode .panel-typed-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+main.shell.panel-mode .panel-action {
+    flex-shrink: 0;
+    margin-left: auto;
+    color: var(--tertiary);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+main.shell.panel-mode .active .panel-action {
+    color: var(--helium-elevated);
+}
+
+main.shell.panel-mode .panel-keys {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding: 12px 22px;
+    border-top: 1px solid var(--panel-line);
+    color: var(--tertiary);
+    font-size: 13px;
+}
+
+.panel-keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.panel-keys kbd {
+    padding: 1px 7px;
+    border-radius: 5px;
+    background: var(--panel-active);
+    color: var(--primary);
+    font: inherit;
+    font-size: 12px;
+}
+
+/* the two corner buttons are meant to be seen */
+:root[data-panel] .corner:not(.idle) {
+    color: var(--tertiary);
+    opacity: 1;
+}
+
+/* laptop screens with Windows scaling leave 560–720px of page: everything tightens */
+@media (max-height: 760px) {
+    main.shell.panel-mode {
+        --row: 38px;
+        padding-top: clamp(12px, 3vh, 24px);
+        padding-bottom: 14px;
+    }
+
+    .panel-head .panel-time {
+        font-size: 22px;
+    }
+
+    main.shell.panel-mode > .search .input-field {
+        --input-font-size: 18px;
+        min-height: 54px;
+    }
+
+    main.shell.panel-mode .panel-group {
+        padding: 8px 14px 3px;
+    }
+
+    main.shell.panel-mode .panel-keys {
+        padding-block: 7px;
+    }
+}
+
+@media (max-height: 520px) {
+    main.shell.panel-mode .panel-keys {
+        display: none;
+    }
+}
+
+/* a narrow window: keep the two corner buttons clear of the panel */
+@media (max-width: 960px) {
+    main.shell.panel-mode {
+        padding-bottom: 68px;
+    }
+}

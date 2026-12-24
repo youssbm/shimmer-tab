@@ -29,6 +29,8 @@ export type Settings = {
     searchShown: boolean;
     /** take the focus from the address bar on a new tab (focus.ts) */
     focusSearch: boolean;
+    /** the command panel: tabs, bookmarks and recently closed listed under the search (App.svelte) */
+    panel: boolean;
     /** the logo above the search at all */
     logoShown: boolean;
     /** Chrome's mark instead of Helium's, for those on Chrome */
@@ -98,6 +100,7 @@ export const defaults: Settings = {
     bangs: true,
     searchShown: true,
     focusSearch: true,
+    panel: true,
     logoShown: true,
     chromeLogo: false,
     engine: "browser",

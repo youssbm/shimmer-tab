@@ -1,6 +1,6 @@
 <script lang="ts">
     import { t } from "./i18n";
-    import { onMount, tick } from "svelte";
+    import { onMount, tick, untrack } from "svelte";
     import { drop, morphPage, ms, pop, recede, reveal, setMotionSpeed, still } from "./motion";
     import { forceScheme, type Forced } from "./scheme.svelte";
     import { perms } from "./permissions.svelte";
@@ -18,7 +18,7 @@
     import { answer } from "./calc";
     import { openInternal } from "./open";
     import { focusRequested } from "./focus";
-    import { findPlaces, forget, goTo, hasPlaces, shortUrl, type Place } from "./places";
+    import { findPlaces, forget, goTo, hasPlaces, homePlaces, shortUrl, warm, type Place } from "./places";
     import ChromeLogo, { brand } from "./ChromeLogo.svelte";
     import Stars from "./Stars.svelte";
     import WeatherBg, { skyFor, type Sky } from "./WeatherBg.svelte";
@@ -89,7 +89,9 @@
 
     // picked once per tab
     const randomPick = Math.random() < 0.5 ? "shimmer" : "stars";
-    const bg = $derived(settings.background === "random" ? randomPick : settings.background);
+    const picked = $derived(settings.background === "random" ? randomPick : settings.background);
+    // the command panel sits on a flat page in place of the default stripes (other wallpapers stay)
+    const bg = $derived(picked === "shimmer" && settings.panel && !settings.quiet && hasPlaces() ? "none" : picked);
 
     const tint = $derived(
         !settings.iconTint
@@ -479,16 +481,25 @@
         if (!settings.bangs) keyword = null;
     });
 
+    // The command panel (Settings → Look) stands in for the logo, top bar and shortcut rows;
+    // focus mode still gets the bare search
+    const panelOn = $derived(settings.panel && !settings.quiet && hasPlaces());
+    // its colors (panel.css); set now too, so the first paint has them
+    root.toggleAttribute("data-panel", settings.panel && !settings.quiet && hasPlaces());
+    $effect(() => {
+        root.toggleAttribute("data-panel", panelOn);
+    });
+
     // a hidden search bar gives its room to the rest and opens up while you type
     let searchFocused = $state(false);
-    const searchTucked = $derived(!settings.searchShown && !searchFocused && !query);
+    const searchTucked = $derived(!panelOn && !settings.searchShown && !searchFocused && !query);
 
     // Number keys: 1–9 open the matching shortcut. Ctrl/Cmd opens it in a background tab.
     // Matches on the physical key (e.code) so Shift+digit still counts.
     function openByNumber(e: KeyboardEvent): boolean {
         const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
         if (!m || e.altKey || e.isComposing || e.defaultPrevented) return false;
-        if (!settings.shortcutKeys || !settings.shortcuts || settings.quiet) return false;
+        if (!settings.shortcutKeys || !settings.shortcuts || settings.quiet || panelOn) return false;
         // dialogs and the settings panel all sit under a scrim or are flagged here
         if (settingsOpen || addingShortcuts || document.querySelector(".scrim")) return false;
         const target = e.target as HTMLElement | null;
@@ -510,6 +521,11 @@
     // into the search bar, and since focus moves during keydown the character lands there.
     function typeToSearch(e: KeyboardEvent) {
         if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        if (panelOn && searchInput && document.activeElement === document.body && /^(ArrowUp|ArrowDown|Enter)$/.test(e.key)) {
+            searchInput.focus();
+            onSearchKey(e);
+            return;
+        }
         if (e.key.length !== 1 || !searchInput || document.activeElement === searchInput) return;
         const target = e.target as HTMLElement | null;
         if (target?.closest("input, textarea, select, [contenteditable]")) return;
@@ -523,7 +539,7 @@
     $effect(() => {
         if (!takeFocus || !searchInput) return;
         takeFocus = false;
-        if (settings.searchShown && !settingsOpen) searchInput.focus();
+        if ((settings.searchShown || panelOn) && !settingsOpen) searchInput.focus();
     });
 
     // Bang autocomplete: while a "!…" word is being typed at the end of the query,
@@ -575,10 +591,49 @@
     // Open tabs, bookmarks and history, listed above the engine's suggestions. With nothing
     // typed, the open tabs, the last used first.
     let places: Place[] = $state([]);
+    // the panel's list before anything is typed; reread when tabs may have changed
+    let home: Place[] = $state([]);
+    let homeStamp = $state(0);
+    const atHome = $derived(panelOn && !asked.trim() && !keyword);
+    onMount(() => {
+        if (!hasPlaces()) return;
+        const stale = () => homeStamp++;
+        const onVisible = () => document.visibilityState === "visible" && (forget(), stale());
+        // only what a row shows: a loading tab reports a lot more than that
+        const renamed = (_: number, change: { title?: string; url?: string }) => (change.title || change.url) && stale();
+        document.addEventListener("visibilitychange", onVisible);
+        chrome.tabs.onRemoved.addListener(stale);
+        chrome.tabs.onUpdated.addListener(renamed);
+        chrome.sessions?.onChanged.addListener(stale);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            chrome.tabs.onRemoved.removeListener(stale);
+            chrome.tabs.onUpdated.removeListener(renamed);
+            chrome.sessions?.onChanged.removeListener(stale);
+        };
+    });
+    $effect(() => {
+        if (!atHome) return;
+        void homeStamp;
+        let stale = false;
+        homePlaces().then((found) => {
+            if (stale || typed !== null) return;
+            home = found;
+            // as in a command bar, Enter on the empty search goes back to the last tab
+            sugIndex = found.length ? 0 : -1;
+            setTimeout(warm, 100);
+        });
+        return () => (stale = true);
+    });
     $effect(() => {
         const text = asked.trim();
         sugIndex = -1;
-        if (!hasPlaces() || !searchFocused || keyword || bangPrefix !== null || bang || result) {
+        if (atHome) {
+            sugIndex = untrack(() => (home.length ? 0 : -1));
+            places = [];
+            return;
+        }
+        if (!hasPlaces() || !(panelOn || searchFocused) || keyword || bangPrefix !== null || bang || result) {
             places = [];
             return;
         }
@@ -591,17 +646,45 @@
         return () => (stale = true);
     });
 
-    type ListRow = { place: Place; text?: never } | { text: string; place?: never };
+    type ListRow = ({ place: Place; text?: never } | { text: string; place?: never }) & { group?: string };
     // a short list, as in Google's box; with suggestions on, some rows are kept for them
     const MAX_ROWS = 8;
-    const rows: ListRow[] = $derived(
-        sugDismissed === asked || !searchFocused || settingsOpen || bangSuggestions.length
-            ? []
-            : [
-                  ...places.slice(0, suggested.length ? 5 : MAX_ROWS).map((place) => ({ place })),
-                  ...suggested.map((text) => ({ text })),
-              ].slice(0, MAX_ROWS),
-    );
+    const groupName = (place: Place) =>
+        place.kind === "tab" ? t("panel_open_tabs") : place.kind === "bookmark" ? t("panel_bookmarks") : t("recently_closed");
+    const rows: ListRow[] = $derived.by(() => {
+        if (bangSuggestions.length) return [];
+        if (atHome) return home.map((place) => ({ place, group: groupName(place) }));
+        if (panelOn)
+            return [
+                ...places.slice(0, suggested.length ? 5 : 7).map((place) => ({ place, group: t("panel_results") })),
+                ...suggested.slice(0, 4).map((text) => ({ text, group: t("panel_suggestions") })),
+            ];
+        if (sugDismissed === asked || !searchFocused || settingsOpen) return [];
+        return [
+            ...places.slice(0, suggested.length ? 5 : MAX_ROWS).map((place) => ({ place })),
+            ...suggested.map((text) => ({ text })),
+        ].slice(0, MAX_ROWS);
+    });
+
+    /** what Enter does with the text as typed, the panel's first line */
+    const asTyped = $derived.by(() => {
+        const text = asked.trim();
+        if (result) return { label: `= ${result.text}`, action: copied === result.value ? t("copied") : t("panel_copy") };
+        if (bang) return { label: t("search_service", { service: bang.service }), action: "" };
+        return { label: t(/^\S+\.\S+$/.test(text) ? "panel_go_to" : "panel_search_for", { text }), action: "" };
+    });
+
+    /** the right-hand words of a row */
+    const rowAction = (place: Place) =>
+        place.kind === "tab"
+            ? t("place_tab")
+            : place.kind === "closed"
+              ? t("place_reopen")
+              : atHome
+                ? t("place_open")
+                : place.kind === "bookmark"
+                  ? t("place_bookmark")
+                  : t("history");
 
     // The list ends inside the window wherever the search bar sits, and scrolls past that.
     function fitWindow(list: HTMLElement) {
@@ -644,6 +727,14 @@
             const bare = keyword ? null : query.trim().match(/^([\p{L}\p{N}-]+)(\/\S*)?$/u);
             if (bare) location.href = `https://www.${bare[1]}.com${bare[2] ?? ""}`;
             else run();
+            return;
+        }
+        // in the panel Esc clears: first the row written into the bar, then the text
+        if (panelOn && e.key === "Escape" && !bangSuggestions.length) {
+            e.preventDefault();
+            if (typed !== null) highlight(-1);
+            else if (query) query = "";
+            else keyword = null;
             return;
         }
         if (!bangSuggestions.length && rows.length) {
@@ -858,7 +949,7 @@
     />
 {/if}
 
-{#if (barClock || barWeather) && arrived && !settings.quiet}
+{#if (barClock || barWeather) && arrived && !settings.quiet && !panelOn}
     <header class={["datetime", side && "side", idle && "idle"]} style:--align={side} transition:pop>
         {#if barClock}
             <span class="group" transition:pop>
@@ -940,10 +1031,23 @@
 
 <main
     style:--below="{belowH}px"
-    style:--align={side}
-    class={["shell", side && "side", !settings.logoShown && "no-logo", searchTucked && "no-search", idle && "idle", settled && "settled", bg !== "none" && "glass-children", !arrived && "waiting", entrance && "entrance"]}>
+    style:--align={panelOn ? undefined : side}
+    class={["shell", panelOn && "panel-mode", side && !panelOn && "side", !settings.logoShown && "no-logo", searchTucked && "no-search", idle && "idle", settled && "settled", bg !== "none" && "glass-children", !arrived && "waiting", entrance && "entrance"]}>
     <!-- fixed box: both variants swap in place without moving the search -->
-    {#if settings.logoShown}
+    {#if panelOn}
+    <div class="panel-head">
+        <span class="panel-time">{settings.clock ? time : ""}</span>
+        <span class="panel-date">
+            {now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
+            {#if weather}
+                {@const info = describe(weather.code)}
+                <span aria-hidden="true">·</span>
+                <span class="wi" title={info.label}><WeatherIcon kind={info.kind} day={weather.day} /></span>
+                {weather.temp}°
+            {/if}
+        </span>
+    </div>
+    {:else if settings.logoShown}
     <div class="logo" transition:pop>
         {#key settings.logo}
             <div class="logo-variant" transition:pop>
@@ -975,7 +1079,7 @@
     </div>
     {/if}
 
-    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => { searchFocused = false; typed = null; }}>
+    <form class={["search", searchTucked && "tucked"]} onsubmit={search} onfocusin={() => { forget(); searchFocused = true; }} onfocusout={() => { searchFocused = false; if (!panelOn) typed = null; }}>
         <!-- like Helium's omnibox keyword mode (and exsesx/helium-new-tab):
              service icon and name, then a divider before the query -->
         <Input
@@ -987,7 +1091,7 @@
             type="search"
             aria-label={t("search")}
             aria-describedby="search-service"
-            placeholder={keyword && bang ? t("search_service", { service: bang.service }) : t("search_or_enter_address")}
+            placeholder={keyword && bang ? t("search_service", { service: bang.service }) : panelOn ? t("panel_placeholder") : t("search_or_enter_address")}
             autocomplete="off"
             spellcheck="false"
             enterkeyhint="search"
@@ -1013,12 +1117,12 @@
             {/snippet}
         </Input>
 
-        {#if result}
+        {#if result && !panelOn}
             <div class="answer" aria-live="polite" transition:pop>{copied === result.value ? t("copied") : `= ${result.text}`}</div>
         {/if}
 
         {#if bangSuggestions.length}
-            <ul {@attach fitWindow} class="bang-list" role="listbox" aria-label={t("bangs")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul {@attach !panelOn && fitWindow} class="bang-list" role="listbox" aria-label={t("bangs")} transition:pop={{ from: 0.96, duration: 150 }}>
                 {#each bangSuggestions as item, i (item.trigger + item.service)}
                     <li role="option" aria-selected={i === bangIndex}>
                         <button
@@ -1043,9 +1147,29 @@
             </ul>
         {/if}
 
+        {#if panelOn && !atHome && !bangSuggestions.length}
+            <button
+                type="button"
+                class={["panel-typed", sugIndex < 0 && "active"]}
+                onpointermove={() => typed === null && (sugIndex = -1)}
+                onpointerdown={(e) => e.preventDefault()}
+                onclick={() => {
+                    if (typed !== null) highlight(-1);
+                    run();
+                }}
+            >
+                <span class="panel-tile plain"><IconSearch /></span>
+                <span class="panel-typed-label">{asTyped.label}</span>
+                <span class="panel-action">{asTyped.action} {sugIndex < 0 ? "↵" : ""}</span>
+            </button>
+        {/if}
+
         {#if rows.length}
-            <ul {@attach fitWindow} class="bang-list places" role="listbox" aria-label={t("places")} transition:pop={{ from: 0.96, duration: 150 }}>
+            <ul {@attach !panelOn && fitWindow} class="bang-list places" role="listbox" aria-label={t("places")} transition:pop={{ from: 0.96, duration: panelOn ? 0 : 150 }}>
                 {#each rows as row, i (row.place ? `${row.place.kind} ${row.place.tabId ?? row.place.url}` : `search ${row.text}`)}
+                    {#if panelOn && row.group !== rows[i - 1]?.group}
+                        <li role="presentation" class="panel-group" onpointerdown={(e) => e.preventDefault()}>{row.group}</li>
+                    {/if}
                     <li role="option" aria-selected={i === sugIndex}>
                         <button
                             type="button"
@@ -1054,7 +1178,12 @@
                             onpointerdown={(e) => e.preventDefault()}
                             onclick={() => pickRow(row)}
                         >
-                            {#if row.place}
+                            {#if row.place && panelOn}
+                                <span class="panel-tile"><img src={favicon(row.place.url, 16)} alt="" width="16" height="16" /></span>
+                                <span class="place-title">{row.place.title}</span>
+                                <span class="place-url">{shortUrl(row.place.url)}</span>
+                                <span class="panel-action">{rowAction(row.place)} {i === sugIndex ? "↵" : ""}</span>
+                            {:else if row.place}
                                 <span class="bang-icon"><img src={favicon(row.place.url, 18)} alt="" width="18" height="18" /></span>
                                 <span class="place-title">{row.place.title}</span>
                                 <span class="place-url">{shortUrl(row.place.url)}</span>
@@ -1062,7 +1191,7 @@
                                     {row.place.kind === "tab" ? t("place_tab") : row.place.kind === "bookmark" ? t("place_bookmark") : t("history")}
                                 </span>
                             {:else}
-                                <span class="bang-icon"><IconSearch /></span>
+                                <span class={panelOn ? "panel-tile plain" : "bang-icon"}><IconSearch /></span>
                                 <span class="bang-service">{row.text}</span>
                             {/if}
                         </button>
@@ -1070,9 +1199,20 @@
                 {/each}
             </ul>
         {/if}
+
+        {#if panelOn}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="panel-keys" aria-hidden="true" onpointerdown={(e) => e.preventDefault()}>
+                <span><kbd>↑↓</kbd>{t("key_move")}</span>
+                <span><kbd>↵</kbd>{t("key_open")}</span>
+                <span><kbd>Ctrl ↵</kbd>{t("key_com")}</span>
+                <span><kbd>Esc</kbd>{t("key_clear")}</span>
+            </div>
+        {/if}
     </form>
 
     <!-- everything under the search; its height decides how far up the page sits -->
+    {#if !panelOn}
     <div class="below" bind:clientHeight={belowH}>
         {#if settings.shortcuts && !settings.quiet}
             <div class="row" transition:pop={{ from: 0.96, duration: 200 }}>
@@ -1124,6 +1264,7 @@
             </div>
         {/if}
     </div>
+    {/if}
 </main>
 
 <div role="group" class={["corner", settingsOpen && "open", idle && "idle"]} onpointerenter={loadSettings} onfocusin={loadSettings}>

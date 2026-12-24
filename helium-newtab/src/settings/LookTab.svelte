@@ -40,6 +40,9 @@
 
 <Section title={t("appearance")}>
     <List>
+        {#if !WEB}
+            <Toggle bind:checked={settings.panel} onchange={emphasize} name={t("panel")} desc={t("panel_desc")} />
+        {/if}
         <Toggle bind:checked={settings.logoShown} onchange={emphasize} name={t("show_logo")} />
         {#if advanced && settings.logoShown}
             <div class="more" transition:grow>

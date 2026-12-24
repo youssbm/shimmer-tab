@@ -5,11 +5,12 @@ import { openInternal } from "./open";
 // nothing leaves the browser.
 
 export type Place = {
-    kind: "tab" | "bookmark" | "history";
+    kind: "tab" | "bookmark" | "history" | "closed";
     title: string;
     url: string;
     tabId?: number;
     windowId?: number;
+    sessionId?: string;
 };
 
 const MAX = 7;
@@ -35,19 +36,19 @@ const index = (place: Place, visits = 0): Indexed => ({
 let stored: Promise<Indexed[]> | null = null;
 export const forget = () => void (stored = null);
 
+function bookmarksIn(tree: chrome.bookmarks.BookmarkTreeNode[]): Indexed[] {
+    return tree.flatMap((n) => [
+        ...(n.url && !skip(n.url) ? [index({ kind: "bookmark", title: n.title || shortUrl(n.url), url: n.url })] : []),
+        ...(n.children ? bookmarksIn(n.children) : []),
+    ]);
+}
+
 async function readStored(): Promise<Indexed[]> {
     const [tree, history] = await Promise.all([
         chrome.bookmarks.getTree(),
         chrome.history.search({ text: "", startTime: 0, maxResults: 5000 }),
     ]);
-    const out: Indexed[] = [];
-    const walk = (nodes: chrome.bookmarks.BookmarkTreeNode[]) => {
-        for (const n of nodes) {
-            if (n.url && !skip(n.url)) out.push(index({ kind: "bookmark", title: n.title || shortUrl(n.url), url: n.url }));
-            if (n.children) walk(n.children);
-        }
-    };
-    walk(tree);
+    const out = bookmarksIn(tree);
     for (const h of history) {
         if (!h.url || skip(h.url)) continue;
         const visits = (h.visitCount ?? 0) + 3 * (h.typedCount ?? 0);
@@ -63,6 +64,48 @@ async function openTabs(): Promise<Indexed[]> {
         .filter((t) => t.id !== self?.id && !t.incognito && t.url && !skip(t.url))
         .sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))
         .map((t) => index({ kind: "tab", title: t.title || shortUrl(t.url!), url: t.url!, tabId: t.id, windowId: t.windowId }));
+}
+
+/** tabs closed lately, restorable with their history */
+async function recentlyClosed(): Promise<Indexed[]> {
+    if (!chrome.sessions) return [];
+    // all the API keeps: closed new tabs and windows are in there too
+    const sessions = await chrome.sessions.getRecentlyClosed();
+    return sessions.flatMap(({ tab }) =>
+        tab?.sessionId && /^https?:/.test(tab.url ?? "")
+            ? [index({ kind: "closed", title: tab.title || shortUrl(tab.url!), url: tab.url!, sessionId: tab.sessionId })]
+            : [],
+    );
+}
+
+/** reads bookmarks and history ahead, so the first keystroke doesn't wait for them */
+export const warm = () => void (stored ??= readStored()).catch(forget);
+
+const uniqueUrls = <T extends Place>(list: T[]) => [...new Map(list.map((p) => [p.url, p])).values()];
+
+const TABS = 4;
+const BOOKMARKS = 3;
+const CLOSED = 2;
+
+/** what the command panel lists before anything is typed: tabs, the bookmarks visited most, closed tabs */
+export async function homePlaces(): Promise<Place[]> {
+    // only the latest history, to order the bookmarks: reading all of it takes most of a second
+    const [tabs, tree, latest, closed] = await Promise.all([
+        openTabs(),
+        chrome.bookmarks.getTree(),
+        chrome.history.search({ text: "", startTime: 0, maxResults: 500 }),
+        recentlyClosed(),
+    ]);
+    const taken = new Set(tabs.map((t) => t.url));
+    const visits = new Map(latest.map((h) => [h.url, (h.visitCount ?? 0) + 3 * (h.typedCount ?? 0)]));
+    const bookmarks = uniqueUrls(bookmarksIn(tree).filter((p) => !taken.has(p.url)))
+        .sort((a, b) => (visits.get(b.url) ?? 0) - (visits.get(a.url) ?? 0))
+        .slice(0, BOOKMARKS);
+    for (const b of bookmarks) taken.add(b.url);
+    const reopen = uniqueUrls(closed.filter((c) => !taken.has(c.url))).slice(0, CLOSED);
+    // the rows a short group leaves over go to the open tabs
+    const spare = BOOKMARKS - bookmarks.length + (CLOSED - reopen.length);
+    return [...tabs.slice(0, TABS + spare), ...bookmarks, ...reopen];
 }
 
 /** `pick`: the first match is close enough that Enter should take it rather than search */
@@ -97,6 +140,16 @@ export async function findPlaces(text: string): Promise<{ places: Place[]; pick:
 
 /** switches to an open tab (and drops this new one), or opens the page here */
 export async function goTo(place: Place) {
+    if (place.sessionId) {
+        try {
+            const self = await chrome.tabs.getCurrent();
+            await chrome.sessions.restore(place.sessionId);
+            if (self?.id) await chrome.tabs.remove(self.id);
+            return;
+        } catch {
+            // already restored from elsewhere: open its page instead
+        }
+    }
     if (place.tabId !== undefined) {
         try {
             const self = await chrome.tabs.getCurrent();
