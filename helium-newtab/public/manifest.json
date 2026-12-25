@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
-    "name": "Shimmer Tab (auto-focus)",
-    "short_name": "Shimmer Tab (auto-focus)",
+    "name": "Shimmer Tab BEN",
+    "short_name": "Shimmer Tab BEN",
     "version": "1.4.1",
     "description": "__MSG_description__",
     "chrome_url_overrides": {
@@ -14,7 +14,9 @@
         "tabs",
         "bookmarks",
         "history",
-        "sessions"
+        "sessions",
+        "clipboardRead",
+        "geolocation"
     ],
     "host_permissions": [
         "https://svgl.app/*"

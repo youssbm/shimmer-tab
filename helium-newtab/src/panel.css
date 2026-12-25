@@ -1,4 +1,5 @@
-/* The command panel (App.svelte, .panel-mode). Its colors sit on :root, so browser colors and
+/* The command panel (App.svelte, .panel-mode). Its accent is its own (--panel-accent): --helium-elevated tints
+   every Prism control, the settings drawer included. Its colors sit on :root, so browser colors and
    picture colors, which theme.ts writes inline, still win. */
 :root[data-panel] {
     --bg-surface: #f3f4f6;
@@ -7,7 +8,8 @@
     --primary: #14171a;
     --secondary: #444b53;
     --tertiary: #596069;
-    --helium-elevated: #8a5200;
+    --helium-elevated: #3a4049;
+    --panel-accent: #8a5200;
     --panel-surface: #ffffff;
     --panel-shadow: rgb(20 23 26 / 0.12);
     --panel-line: color-mix(in srgb, var(--bg-surface) 86%, var(--primary));
@@ -22,7 +24,8 @@
         --primary: #e8e9eb;
         --secondary: #b4b9bf;
         --tertiary: #9aa0a6;
-        --helium-elevated: #f2b84b;
+        --helium-elevated: #c9ced6;
+        --panel-accent: #f2b84b;
         --panel-surface: color-mix(in srgb, var(--bg-surface) 96%, var(--primary));
         --panel-shadow: rgb(0 0 0 / 0.45);
     }
@@ -36,7 +39,8 @@
     --primary: #e8e9eb;
     --secondary: #b4b9bf;
     --tertiary: #9aa0a6;
-    --helium-elevated: #f2b84b;
+    --helium-elevated: #c9ced6;
+    --panel-accent: #f2b84b;
     --panel-surface: color-mix(in srgb, var(--bg-surface) 96%, var(--primary));
     --panel-shadow: rgb(0 0 0 / 0.45);
 }
@@ -77,6 +81,31 @@ main.shell.panel-mode > .panel-head {
 
 .panel-head .wi {
     display: inline-flex;
+}
+
+.panel-head .panel-weather {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+/* too narrow for one line: the weather and its city go under the date */
+@media (max-width: 520px) {
+    .panel-head .panel-date {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    main .panel-head .weather-city {
+        max-width: min(18ch, 34vw);
+    }
+
+    .panel-head .panel-date > .sep {
+        display: none;
+    }
 }
 
 :root[data-picture] .panel-head {
@@ -213,7 +242,7 @@ main.shell.panel-mode .panel-action {
 }
 
 main.shell.panel-mode .active .panel-action {
-    color: var(--helium-elevated);
+    color: var(--panel-accent);
 }
 
 main.shell.panel-mode .panel-keys {

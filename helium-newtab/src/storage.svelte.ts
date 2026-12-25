@@ -49,8 +49,6 @@ export type Settings = {
     logo: "greeting" | "wordmark" | "clock" | "bigClock" | "mark";
     /** where the logo, search and shortcuts sit across the page */
     align: "left" | "center" | "right";
-    /** focus mode: only the logo and the search bar */
-    quiet: boolean;
     /** shortcuts and the top bar fade out after a few idle seconds */
     idleFade: boolean;
     /** looks against speed: "performance" drops the glass blur, transitions and the intro */
@@ -79,6 +77,8 @@ export type Settings = {
     recentTabs: boolean;
     weather: boolean;
     city: string;
+    /** the weather follows the current location instead of `city` (location.ts) */
+    weatherAuto: boolean;
     fahrenheit: boolean;
 };
 
@@ -117,7 +117,6 @@ export const defaults: Settings = {
     answers: true,
     logo: "greeting",
     align: "center",
-    quiet: false,
     idleFade: false,
     intro: true,
     animSpeed: 1,
@@ -137,6 +136,7 @@ export const defaults: Settings = {
     recentTabs: false,
     weather: false,
     city: "",
+    weatherAuto: false,
     fahrenheit: false,
 };
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Toggle } from "@imput/helium-prism";
+    import Toggle from "../ui/Switch.svelte";
 
     // A toggle for an option that needs an optional permission, asked for when it goes on.
     // `request` runs straight from the click (Chrome only prompts during a user gesture);

@@ -25,13 +25,12 @@
     import ImageBg from "./ImageBg.svelte";
     import UpdateNotice from "./UpdateNotice.svelte";
     import UndoToast from "./UndoToast.svelte";
-    import { checkLatest, dismiss, fromZip, updatedNotice, type Notice } from "./updates";
     import { watchFrames } from "./perf";
     import { lookAt, wallpaper } from "./wallpaper.svelte";
     import Shortcuts from "./Shortcuts.svelte";
     import SiteIcon from "./SiteIcon.svelte";
     import WeatherIcon from "./WeatherIcon.svelte";
-    import { describe, getWeather, peekWeather, weatherProblem, type Weather, type WeatherProblem } from "./weather";
+    import { describe, getWeather, peekWeather, weatherProblem, type Weather, type WeatherProblem, type Where } from "./weather";
     import { holdGreeting } from "./greetings";
     import {
         loadCached,
@@ -91,7 +90,7 @@
     const randomPick = Math.random() < 0.5 ? "shimmer" : "stars";
     const picked = $derived(settings.background === "random" ? randomPick : settings.background);
     // the command panel sits on a flat page in place of the default stripes (other wallpapers stay)
-    const bg = $derived(picked === "shimmer" && settings.panel && !settings.quiet && hasPlaces() ? "none" : picked);
+    const bg = $derived(picked === "shimmer" && settings.panel && hasPlaces() ? "none" : picked);
 
     const tint = $derived(
         !settings.iconTint
@@ -142,13 +141,6 @@
         // a frame later, so the outgoing wallpaper has captured its own colors first
         if (switching) requestAnimationFrame(apply);
         else apply();
-    });
-
-    // after an update, a link to what changed; with the check on, a newer release too
-    let notice: Notice | null = $state(updatedNotice());
-    $effect(() => {
-        if (!ready || !settings.updateCheck || !fromZip() || notice) return;
-        checkLatest().then((found) => found && (notice = found));
     });
 
     // A device that can't keep up with the effects is moved to Speed once (perf.ts), unless
@@ -447,7 +439,9 @@
     const logoClock = $derived(settings.logoShown && (settings.logo === "clock" || settings.logo === "bigClock"));
     const barClock = $derived(settings.clock && !logoClock);
     let forecast: Weather | null = $state(
-        settings.weather || bg === "weather" ? peekWeather(settings.city, settings.fahrenheit) : null,
+        settings.weather || bg === "weather"
+            ? peekWeather({ auto: settings.weatherAuto, city: settings.city }, settings.fahrenheit)
+            : null,
     );
     const weather = $derived(settings.weather ? forecast : null);
     // a clock logo takes the date and weather along, so the bar goes away
@@ -482,10 +476,9 @@
     });
 
     // The command panel (Settings → Look) stands in for the logo, top bar and shortcut rows;
-    // focus mode still gets the bare search
-    const panelOn = $derived(settings.panel && !settings.quiet && hasPlaces());
+    const panelOn = $derived(settings.panel && hasPlaces());
     // its colors (panel.css); set now too, so the first paint has them
-    root.toggleAttribute("data-panel", settings.panel && !settings.quiet && hasPlaces());
+    root.toggleAttribute("data-panel", settings.panel && hasPlaces());
     $effect(() => {
         root.toggleAttribute("data-panel", panelOn);
     });
@@ -499,7 +492,7 @@
     function openByNumber(e: KeyboardEvent): boolean {
         const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
         if (!m || e.altKey || e.isComposing || e.defaultPrevented) return false;
-        if (!settings.shortcutKeys || !settings.shortcuts || settings.quiet || panelOn) return false;
+        if (!settings.shortcutKeys || !settings.shortcuts || panelOn) return false;
         // dialogs and the settings panel all sit under a scrim or are flagged here
         if (settingsOpen || addingShortcuts || document.querySelector(".scrim")) return false;
         const target = e.target as HTMLElement | null;
@@ -539,7 +532,16 @@
     $effect(() => {
         if (!takeFocus || !searchInput) return;
         takeFocus = false;
-        if ((settings.searchShown || panelOn) && !settingsOpen) searchInput.focus();
+        // pasted or typed while this page was still loading
+        const early = window.takeEarlyKeys?.();
+        if (settingsOpen || !(settings.searchShown || panelOn || early?.text)) return;
+        searchInput.focus();
+        if (!early?.text) return;
+        query = early.text;
+        tick().then(() => {
+            searchInput?.setSelectionRange(query.length, query.length);
+            if (early.enter) untrack(run);
+        });
     });
 
     // Bang autocomplete: while a "!…" word is being typed at the end of the query,
@@ -794,6 +796,18 @@
 
     // fetched when the widget is on or the weather wallpaper needs it; shown only with the widget
     let weatherIssue: WeatherProblem = $state(null);
+    let weatherBusy = $state(false);
+    // only the newest request may answer: a slow location lookup must not undo a city picked since
+    let weatherAsk = 0;
+    async function askWeather(where: Where, fahrenheit: boolean, force = false) {
+        const ask = ++weatherAsk;
+        weatherBusy = true;
+        const next = await getWeather(where, fahrenheit, force, () => ask === weatherAsk && askWeather(where, fahrenheit));
+        if (ask !== weatherAsk) return;
+        forecast = next;
+        weatherIssue = weatherProblem();
+        weatherBusy = false;
+    }
     // last known list for the first frame, refreshed right after
     let top: Shortcut[] = $state(
         (() => {
@@ -830,11 +844,8 @@
             forecast = null;
             return;
         }
-        const { city, fahrenheit } = settings;
-        const t = setTimeout(async () => {
-            forecast = await getWeather(city, fahrenheit);
-            weatherIssue = weatherProblem();
-        }, 500);
+        const { city, weatherAuto, fahrenheit } = settings;
+        const t = setTimeout(() => askWeather({ auto: weatherAuto, city }, fahrenheit), 500);
         return () => clearTimeout(t);
     });
 
@@ -928,16 +939,7 @@
     </div>
 {/key}
 
-<!-- one at a time: an update first, then the switch to Speed -->
-{#if notice && !settings.quiet && !settingsOpen}
-    <UpdateNotice
-        {notice}
-        ondismiss={() => {
-            dismiss(notice!);
-            notice = null;
-        }}
-    />
-{:else if speedNotice && !settings.quiet && !settingsOpen}
+{#if speedNotice && !settingsOpen}
     <UpdateNotice
         notice={{ kind: "speed" }}
         ondismiss={() => (settings.effectsAuto = false)}
@@ -949,7 +951,7 @@
     />
 {/if}
 
-{#if (barClock || barWeather) && arrived && !settings.quiet && !panelOn}
+{#if (barClock || barWeather) && arrived && !panelOn}
     <header class={["datetime", side && "side", idle && "idle"]} style:--align={side} transition:pop>
         {#if barClock}
             <span class="group" transition:pop>
@@ -974,15 +976,16 @@
                 {#snippet anchor()}
                     <!-- focusable so the tooltip opens from the keyboard -->
                     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                    <span class="weather" tabindex="0" aria-label="{w.temp}°, {info.label}">
+                    <span class="weather" tabindex="0" aria-label="{w.temp}°{w.unit}, {info.label}, {w.place || t('current_location')}">
                         {#key `${w.code}${w.day}`}
                             <span class="wi" in:pop={{ duration: 200 }}>
                                 <WeatherIcon kind={info.kind} day={w.day} />
                             </span>
                         {/key}
                         {#key `${w.temp}${w.unit}`}
-                            <span in:pop={{ from: 0.9, duration: 200 }}>{w.temp}°</span>
+                            <span in:pop={{ from: 0.9, duration: 200 }}>{w.temp}°{w.unit}</span>
                         {/key}
+                        <span class="weather-city">{w.place || t("current_location")}</span>
                     </span>
                 {/snippet}
                 {#snippet content()}
@@ -994,7 +997,7 @@
                                 <div class="wd-label">{info.label}</div>
                             </div>
                         </div>
-                        <div class="wd-place">{[w.place, w.country].filter(Boolean).join(", ")}</div>
+                        <div class="wd-place">{[w.place || t("current_location"), w.country].filter(Boolean).join(", ")}</div>
                         <dl>
                             {#if w.feels !== undefined}<dt>{t("feels_like")}</dt><dd>{w.feels}°</dd>{/if}
                             {#if w.high !== undefined && w.low !== undefined}<dt>{t("high_low")}</dt><dd>{w.high}° / {w.low}°</dd>{/if}
@@ -1025,7 +1028,8 @@
         {@const info = describe(weather.code)}
         <span aria-hidden="true">·</span>
         <span class="wi" title={info.label}><WeatherIcon kind={info.kind} day={weather.day} /></span>
-        <span>{weather.temp}°</span>
+        <span>{weather.temp}°{weather.unit}</span>
+        <span class="weather-city">{weather.place || t("current_location")}</span>
     {/if}
 {/snippet}
 
@@ -1038,12 +1042,17 @@
     <div class="panel-head">
         <span class="panel-time">{settings.clock ? time : ""}</span>
         <span class="panel-date">
-            {now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
+            {#if settings.clock}{now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}{/if}
             {#if weather}
                 {@const info = describe(weather.code)}
-                <span aria-hidden="true">·</span>
-                <span class="wi" title={info.label}><WeatherIcon kind={info.kind} day={weather.day} /></span>
-                {weather.temp}°
+                {#if settings.clock}<span class="sep" aria-hidden="true">·</span>{/if}
+                <!-- one piece, so a narrow window puts all of it under the date -->
+                <span class="panel-weather">
+                    <span class="wi" title={info.label}><WeatherIcon kind={info.kind} day={weather.day} /></span>
+                    {weather.temp}°{weather.unit}
+                    <span aria-hidden="true">·</span>
+                    <span class="weather-city" title={[weather.place, weather.country].filter(Boolean).join(", ")}>{weather.place || t("current_location")}</span>
+                </span>
             {/if}
         </span>
     </div>
@@ -1214,7 +1223,7 @@
     <!-- everything under the search; its height decides how far up the page sits -->
     {#if !panelOn}
     <div class="below" bind:clientHeight={belowH}>
-        {#if settings.shortcuts && !settings.quiet}
+        {#if settings.shortcuts}
             <div class="row" transition:pop={{ from: 0.96, duration: 200 }}>
             <Shortcuts
                 bind:items={settings.links}
@@ -1228,7 +1237,7 @@
             />
             </div>
         {/if}
-        {#if settings.topSites && top.length && !settings.quiet}
+        {#if settings.topSites && top.length}
             <div class="row most-visited" transition:pop={{ from: 0.96, duration: 200 }}>
                 {#if settings.shortcuts}
                     <div class="divider" aria-hidden="true"><span>{t("most_visited")}</span></div>
@@ -1243,7 +1252,7 @@
             />
             </div>
         {/if}
-        {#if settings.recentTabs && recent.length && !settings.quiet}
+        {#if settings.recentTabs && recent.length}
             <div class="row most-visited" transition:pop={{ from: 0.96, duration: 200 }}>
                 {#if settings.shortcuts || (settings.topSites && top.length)}
                     <div class="divider" aria-hidden="true"><span>{t("recently_closed")}</span></div>
@@ -1271,29 +1280,8 @@
     <Button
         circle
         transparent
-        selected={settings.quiet}
-        aria-label={settings.quiet ? t("show_everything") : t("focus_mode")}
-        title={settings.quiet ? t("show_everything") : t("focus_mode_just_the")}
-        onclick={() => {
-            settings.quiet = !settings.quiet;
-            emphasize();
-        }}
-    >
-        {#key settings.quiet}
-            <span class="corner-icon" in:pop={{ duration: 200 }}>
-                {#if settings.quiet}
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828" /><path d="M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87" /><path d="M3 3l18 18" /></svg>
-                {:else}
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6" /></svg>
-                {/if}
-            </span>
-        {/key}
-    </Button>
-    <Button
-        circle
-        transparent
-        selected={settingsOpen}
         aria-label={t("settings")}
+        aria-expanded={settingsOpen}
         onclick={() => {
             settingsOpen = !settingsOpen;
             emphasize();
@@ -1309,6 +1297,9 @@
             bind:settings
             {themeSource}
             {weatherIssue}
+            {weatherBusy}
+            found={forecast?.source ? forecast : null}
+            onrelocate={() => askWeather({ auto: true, city: settings.city }, settings.fahrenheit, true)}
             {emphasize}
             glass={bg !== "none"}
             onclose={() => (settingsOpen = false)}
@@ -1639,6 +1630,16 @@
         border-radius: 6px;
     }
 
+    /* a long city name ends in … rather than pushing the line apart */
+    .weather-city {
+        display: inline-block;
+        overflow: hidden;
+        max-width: 18ch;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        vertical-align: bottom;
+    }
+
     .weather:focus-visible {
         outline: 2px solid var(--primary);
         outline-offset: 2px;
@@ -1922,13 +1923,14 @@
         }
     }
 
-    .corner-icon {
-        display: grid;
-        place-items: center;
-    }
-
     .corner :global(svg) {
         width: 18px;
         height: 18px;
+    }
+
+    /* no ring round the gear, open or not; the keyboard gets a soft fill instead */
+    .corner :global(button:focus-visible) {
+        outline: none;
+        background-color: var(--helium-elevated-10);
     }
 </style>

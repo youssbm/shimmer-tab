@@ -1,5 +1,8 @@
 <script lang="ts">
-    import { Button, Dropdown, Toggle } from "@imput/helium-prism";
+    import Toggle from "../ui/Switch.svelte";
+    import Button from "../ui/Button.svelte";
+    import Select from "../ui/Select.svelte";
+    import Choice from "../ui/Choice.svelte";
     import { IconX } from "@imput/helium-prism";
     import { cubicOut } from "svelte/easing";
     import { t } from "../i18n";
@@ -8,12 +11,11 @@
     import type { Settings } from "../storage.svelte";
     import { offerUndo } from "../undo.svelte";
     import Row from "../Row.svelte";
-    import Segmented from "../Segmented.svelte";
     import Slider from "../Slider.svelte";
     import List from "./List.svelte";
 
-    type Props = { settings: Settings; emphasize: () => void; onadd: () => void; advanced: boolean };
-    let { settings = $bindable(), emphasize, onadd, advanced }: Props = $props();
+    type Props = { settings: Settings; emphasize: () => void; onadd: () => void };
+    let { settings = $bindable(), emphasize, onadd }: Props = $props();
 
     let winW = $state(window.innerWidth);
     let winH = $state(window.innerHeight);
@@ -81,19 +83,17 @@
                 <div class="more" transition:grow>
                     <Row name={t("change_picture")}>
                         <!-- a dropdown keeps the four choices on the row's line -->
-                        <Dropdown
-                            width="136px"
-                            aria-label={t("change_picture")}
+                        <Select
+                            label={t("change_picture")}
                             options={everys}
                             value={settings.wallpaperEvery}
-                            onchange={(e) => (settings.wallpaperEvery = e.currentTarget.value as Settings["wallpaperEvery"])}
+                            onchange={(v) => (settings.wallpaperEvery = v as Settings["wallpaperEvery"])}
                         />
                     </Row>
-                    {#if advanced && settings.wallpaperEvery !== "never"}
+                    {#if settings.wallpaperEvery !== "never"}
                         <div class="more" transition:grow>
                             <Row name={t("order")}>
-                                <Segmented
-                                    small
+                                <Choice
                                     label={t("order")}
                                     options={orders}
                                     value={settings.wallpaperOrder}
@@ -115,11 +115,9 @@
                 }}
             />
             <Toggle bind:checked={settings.wallpaperDim} onchange={emphasize} name={t("dim_picture")} desc={t("dim_picture_desc")} />
-            {#if advanced}
                 <div class="more" transition:grow>
                     <Toggle bind:checked={settings.pictureColors} onchange={emphasize} name={t("picture_colors")} desc={t("picture_colors_desc")} />
                 </div>
-            {/if}
         </div>
     {/if}
 </List>

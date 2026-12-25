@@ -1,11 +1,12 @@
 <script lang="ts">
-    import { Toggle } from "@imput/helium-prism";
+    import Toggle from "../ui/Switch.svelte";
+    import Choice from "../ui/Choice.svelte";
+    import Button from "../ui/Button.svelte";
     import { t } from "../i18n";
     import { grow } from "../motion";
     import { grant, WEB } from "../permissions.svelte";
     import type { Settings } from "../storage.svelte";
     import Row from "../Row.svelte";
-    import Segmented from "../Segmented.svelte";
     import Slider from "../Slider.svelte";
     import Swatches from "../Swatches.svelte";
     import BackgroundPicker from "./BackgroundPicker.svelte";
@@ -18,11 +19,12 @@
         settings: Settings;
         themeSource: "policy" | "own" | "no-access" | "no-policy" | null;
         emphasize: () => void;
-        advanced: boolean;
+        /** the page without the command panel: logo, shortcuts, top bar */
+        oldPage: boolean;
         /** plays the whole entrance again, wallpaper and page (App.svelte) */
         replayIntro?: () => void;
     };
-    let { settings = $bindable(), themeSource, emphasize, advanced, replayIntro }: Props = $props();
+    let { settings = $bindable(), themeSource, emphasize, oldPage, replayIntro }: Props = $props();
 
     // 0.5×, 0.75×, 1×, … in the page's language
     const number = new Intl.NumberFormat(document.documentElement.lang.replace("_", "-"));
@@ -36,20 +38,19 @@
     }));
 </script>
 
-<BackgroundPicker bind:settings {emphasize} {advanced} />
-
-<Section title={t("appearance")}>
+<Section title={t("layout")}>
     <List>
         {#if !WEB}
             <Toggle bind:checked={settings.panel} onchange={emphasize} name={t("panel")} desc={t("panel_desc")} />
         {/if}
+        {#if oldPage}
+            <div class="more" transition:grow>
         <Toggle bind:checked={settings.logoShown} onchange={emphasize} name={t("show_logo")} />
-        {#if advanced && settings.logoShown}
+        {#if settings.logoShown}
             <div class="more" transition:grow>
                 <Toggle bind:checked={settings.chromeLogo} onchange={emphasize} name={t("chrome_logo")} desc={t("chrome_logo_desc")} />
-                <Row name={t("logo_text")} desc={t("next_to_the_mark")}>
-                    <Segmented
-                        small
+                <Row name={t("logo_text")} desc={t("next_to_the_mark")} stack>
+                    <Choice
                         options={[
                             { value: "greeting", label: t("greeting") },
                             { value: "wordmark", label: settings.chromeLogo ? "Chrome" : "Helium" },
@@ -79,9 +80,8 @@
                 {/if}
             </div>
         {/if}
-        <Row name={t("position")} desc={t("where_the_search_and")}>
-            <Segmented
-                small
+        <Row name={t("position")} desc={t("where_the_search_and")} stack>
+            <Choice
                 options={[
                     { value: "left", label: t("left") },
                     { value: "center", label: t("center") },
@@ -92,13 +92,17 @@
                 onchange={emphasize}
             />
         </Row>
-        <Toggle bind:checked={settings.quiet} onchange={emphasize} name={t("focus_mode")} desc={t("only_the_logo_and")} />
-        {#if advanced}
-            <div class="more" transition:grow>
                 <Toggle bind:checked={settings.idleFade} name={t("fade_when_idle")} desc={t("shortcuts_and_the_top_bar")} />
             </div>
         {/if}
-        {#if !WEB}
+    </List>
+</Section>
+
+<BackgroundPicker bind:settings {emphasize} flat={!oldPage} />
+
+{#if !WEB}
+<Section title={t("colors")}>
+    <List>
         <PermToggle
             bind:checked={settings.browserTheme}
             request={() => grant("policy")}
@@ -123,11 +127,11 @@
                 </Row>
             </div>
         {/if}
-        {/if}
     </List>
 </Section>
+{/if}
 
-<Section title={t("effects")}>
+<Section title={t("motion")}>
     <List>
         <Slider
             label={t("effects")}
@@ -154,39 +158,12 @@
                 >
                     {#snippet action()}
                         {#if replayIntro}
-                            <button type="button" class="play-intro" onclick={replayIntro}>{t("play_intro")}</button>
+                            <Button small onclick={replayIntro}>{t("play_intro")}</Button>
                         {/if}
                     {/snippet}
                 </Slider>
-                {#if advanced}
                     <Toggle bind:checked={settings.intro} name={t("intro_animation")} desc={t("wallpaper_entrance_when_a")} />
-                {/if}
             </div>
         {/if}
     </List>
 </Section>
-
-<style>
-    /* on the Animation speed heading line */
-    .play-intro {
-        all: unset;
-        margin: -4px -4px -4px 0;
-        padding: 4px 10px;
-        border-radius: 8px;
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--primary);
-        background-color: var(--helium-elevated-15);
-        cursor: pointer;
-        transition: background-color calc(0.15s * var(--motion, 1));
-    }
-
-    .play-intro:hover {
-        background-color: var(--helium-elevated-25);
-    }
-
-    .play-intro:focus-visible {
-        outline: 2px solid var(--helium-elevated);
-        outline-offset: 2px;
-    }
-</style>

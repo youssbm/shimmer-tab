@@ -11,65 +11,43 @@
 </div>
 
 <style>
-    /* grouped Prism cards: 2px apart, big radius only on the outer corners */
     .list {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
+        flex: none;
+        overflow: hidden;
+        border: 1px solid var(--ui-border);
+        border-radius: 12px;
     }
 
-    /* options that open up under another one sit in a .more group (motion.ts grow) and
-       still read as cards of this list */
+    /* options that open up under another one sit in a .more group (motion.ts grow) */
+    .list,
     .list :global(.more) {
         display: flex;
         flex-direction: column;
-        gap: 2px;
     }
 
+    /* a line above every row; the first one's is clipped away by the card */
     .list > :global(:not(.more)),
     .list :global(.more > :not(.more)) {
-        border-radius: 5px;
-        background-color: var(--helium-elevated-7);
-    }
-
-    .list > :global(:first-child:not(.more)),
-    .list > :global(.more:first-child > :first-child:not(.more)) {
-        border-top-left-radius: 14px;
-        border-top-right-radius: 14px;
-    }
-
-    .list > :global(:last-child:not(.more)),
-    .list > :global(.more:last-child > :last-child:not(.more)),
-    .list > :global(.more:last-child > .more:last-child > :last-child) {
-        border-bottom-left-radius: 14px;
-        border-bottom-right-radius: 14px;
-    }
-
-    .list :global(.toggle-button) {
-        min-height: 54px;
-        padding: 10px 14px 10px 16px;
-    }
-
-    .list :global(.toggle-button:active) {
-        transform: none;
-        background-color: var(--helium-elevated-15);
+        box-shadow: 0 -1px 0 var(--ui-border);
     }
 
     .list :global(h4) {
-        font-size: 15px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 500;
     }
 
     .list :global(p) {
-        font-size: 13px;
+        margin: 0;
+        color: var(--secondary);
+        font-size: 12.5px;
+        line-height: 1.45;
     }
 
+    .list :global(.toggle-button),
     .list :global(.row) {
-        --row-height: 54px;
-        --row-padding: 10px 10px 10px 16px;
-    }
-
-    .list :global(.danger) {
-        color: #fff;
-        background-color: #e5484d !important;
+        --row-height: 52px;
+        --row-padding: 11px 14px 11px 16px;
+        min-height: 52px;
     }
 </style>

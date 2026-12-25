@@ -1,0 +1,281 @@
+/* The settings controls (Bits UI) in shadcn's look, drawn from the page's own colors so they follow
+   dark, light and browser themes. Every selector starts at :root to outrank Prism's bare `button`
+   rules, and `all: unset` drops them. A control's own base rule names its element too, or the
+   unset would outrank it. */
+:root {
+    --ui-border: color-mix(in srgb, var(--primary) 13%, transparent);
+    --ui-fill: color-mix(in srgb, var(--primary) 5%, transparent);
+    --ui-hover: color-mix(in srgb, var(--primary) 9%, transparent);
+    --ui-ring: color-mix(in srgb, var(--helium-blue) 55%, transparent);
+    --ui-time: calc(0.15s * var(--motion, 1));
+}
+
+:root :is(button.ui-switch, button.ui-choice-item, button.ui-select, .ui-button, .ui-slider-thumb) {
+    all: unset;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+:root :is(button.ui-switch, button.ui-choice-item, button.ui-select, .ui-input, .ui-button, .ui-slider-thumb):focus-visible {
+    outline: 2px solid var(--ui-ring);
+    outline-offset: 2px;
+}
+
+/* ---- switch row */
+:root .toggle-button {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-3);
+    padding: 11px 14px 11px 16px;
+    cursor: pointer;
+}
+
+:root .toggle-button:hover {
+    background-color: var(--ui-fill);
+}
+
+:root .toggle-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+:root button.ui-switch {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    width: 36px;
+    height: 20px;
+    padding: 2px;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--primary) 24%, transparent);
+    transition: background-color var(--ui-time);
+}
+
+:root button.ui-switch[data-state="checked"] {
+    background-color: var(--helium-blue);
+}
+
+:root .ui-switch-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background-color: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    transition: translate var(--ui-time), background-color var(--ui-time);
+}
+
+:root .ui-switch-thumb[data-state="checked"] {
+    background-color: var(--white);
+    translate: 16px 0;
+}
+
+/* ---- one of a few */
+:root .ui-choice {
+    display: flex;
+    gap: 2px;
+    max-width: 100%;
+    padding: 3px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background-color: var(--ui-fill);
+}
+
+:root button.ui-choice-item {
+    flex: 1 1 auto;
+    min-width: 40px;
+    padding: 5px 11px;
+    border-radius: 7px;
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: center;
+    transition: color var(--ui-time), background-color var(--ui-time);
+}
+
+:root button.ui-choice-item:hover {
+    background-color: var(--ui-hover);
+    color: var(--primary);
+}
+
+:root button.ui-choice-item[data-state="checked"] {
+    background-color: var(--helium-blue);
+    color: var(--white);
+}
+
+/* ---- text field and dropdown */
+:root .ui-input,
+:root button.ui-select {
+    box-sizing: border-box;
+    height: 36px;
+    max-width: 100%;
+    padding: 0 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background-color: var(--ui-fill);
+    color: var(--primary);
+    font: inherit;
+    font-size: 14px;
+    transition: border-color var(--ui-time), background-color var(--ui-time);
+}
+
+:root .ui-input {
+    width: 190px;
+}
+
+:root .stack .ui-input {
+    width: 100%;
+}
+
+:root .ui-input::placeholder {
+    color: var(--tertiary);
+}
+
+:root .ui-input:focus {
+    border-color: var(--helium-blue);
+}
+
+:root button.ui-select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 190px;
+}
+
+:root button.ui-select > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+:root button.ui-select > svg {
+    flex: none;
+    color: var(--tertiary);
+}
+
+:root .ui-input:hover,
+:root button.ui-select:hover {
+    background-color: var(--ui-hover);
+}
+
+:root .ui-menu {
+    z-index: 20;
+    box-sizing: border-box;
+    min-width: var(--bits-select-anchor-width);
+    max-height: min(320px, var(--bits-select-content-available-height));
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background-color: var(--panel-surface, var(--background));
+    color: var(--primary);
+    box-shadow: 0 8px 28px var(--tooltip-shadow);
+    font-size: 14px;
+}
+
+:root .ui-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-3);
+    padding: 7px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    outline: none;
+}
+
+:root .ui-option[data-highlighted] {
+    background-color: var(--ui-hover);
+}
+
+/* ---- button */
+:root :is(button, a).ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background-color: var(--ui-fill);
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--ui-time), scale var(--ui-time);
+}
+
+:root .ui-button.small {
+    height: 28px;
+    padding: 0 10px;
+}
+
+:root .ui-button:hover {
+    background-color: var(--ui-hover);
+}
+
+:root .ui-button:active {
+    scale: 0.97;
+}
+
+:root .ui-button.danger {
+    border-color: transparent;
+    background-color: #d92d36;
+    color: #fff;
+}
+
+/* ---- slider */
+:root .ui-slider {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 22px;
+    cursor: pointer;
+    touch-action: none;
+}
+
+:root .ui-slider-track {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+:root .ui-slider-range {
+    position: absolute;
+    height: 100%;
+    background-color: var(--helium-blue);
+}
+
+:root span.ui-slider-thumb {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--helium-blue);
+    border-radius: 50%;
+    background-color: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+    transition: box-shadow var(--ui-time);
+}
+
+:root .ui-slider-thumb:hover {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--helium-blue) 25%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --ui-time: 0s;
+    }
+}
+
+:root[data-fx="performance"] {
+    --ui-time: 0s;
+}

@@ -8,7 +8,7 @@
     import Section from "./Section.svelte";
     import WallpaperManager from "./WallpaperManager.svelte";
 
-    let { settings = $bindable(), emphasize, advanced }: { settings: Settings; emphasize: () => void; advanced: boolean } = $props();
+    let { settings = $bindable(), emphasize, flat }: { settings: Settings; emphasize: () => void; flat: boolean } = $props();
 
     const backgrounds: { value: Settings["background"]; label: string }[] = [
         { value: "shimmer", label: t("shimmer") },
@@ -18,6 +18,12 @@
         { value: "random", label: t("random") },
         { value: "none", label: t("none") },
     ];
+
+    // with the command panel the shimmer is a flat page, the same as None: one tile, named for it
+    const offered = $derived(
+        flat ? backgrounds.filter((o) => o.value !== "none").map((o) => (o.value === "shimmer" ? { ...o, label: t("plain") } : o)) : backgrounds,
+    );
+    const chosen = (value: Settings["background"]) => settings.background === value || (flat && value === "shimmer" && settings.background === "none");
 
     // custom pictures: choosing the tile without one opens the file picker first
     loadWallpaper();
@@ -46,12 +52,12 @@
 
 <Section title={t("background")}>
     <div class="backgrounds" role="radiogroup" aria-label={t("background")}>
-        {#each backgrounds as option, i (option.value)}
+        {#each offered as option, i (option.value)}
             <button
                 type="button"
                 role="radio"
-                aria-checked={settings.background === option.value}
-                class={["bg-option", settings.background === option.value && "active"]}
+                aria-checked={chosen(option.value)}
+                class={["bg-option", chosen(option.value) && "active"]}
                 onclick={() => {
                     if (option.value === "image" && !wallpaper.url) return pictureInput?.click();
                     settings.background = option.value;
@@ -68,7 +74,7 @@
                         style:height="{winH}px"
                         style:transform="scale({previewScale})"
                     >
-                        {#if option.value === "shimmer" || option.value === "random"}
+                        {#if (option.value === "shimmer" && !flat) || option.value === "random"}
                             <span class="still shimmer"></span>
                         {/if}
                         {#if option.value === "weather"}
@@ -86,7 +92,7 @@
                             </span>
                         {/if}
                     </span>
-                    {#if settings.background === option.value}
+                    {#if chosen(option.value)}
                         <span class="check" aria-hidden="true" transition:pop={{ from: 0.5 }}><IconCheck /></span>
                     {/if}
                     {#if option.value === "random"}
@@ -106,12 +112,12 @@
         onchange={(e) => pickPicture(e.currentTarget.files)}
     />
     {#if settings.background === "image"}
-        <WallpaperManager bind:settings {emphasize} {advanced} onadd={() => pictureInput?.click()} />
+        <WallpaperManager bind:settings {emphasize} onadd={() => pictureInput?.click()} />
     {/if}
     {#if pictureNote}
         <p class="s-note" transition:pop={{ from: 0.96, duration: 150 }}>{pictureNote}</p>
     {/if}
-    {#if settings.background === "weather" && !settings.city.trim()}
+    {#if settings.background === "weather" && !settings.weatherAuto && !settings.city.trim()}
         <p class="s-note" transition:pop={{ from: 0.96, duration: 150 }}>
             {t("clear_skies_until_you")}
         </p>
@@ -122,7 +128,8 @@
     /* background picker */
     .backgrounds {
         display: grid;
-        grid-template-columns: repeat(6, 1fr);
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
         gap: var(--gap-1);
     }
 

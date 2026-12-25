@@ -1,14 +1,14 @@
 <script lang="ts">
     import { t } from "./i18n";
-    import { untrack } from "svelte";
     import { Text } from "@imput/helium-prism";
-    import { cubicOut } from "svelte/easing";
+    import { fade } from "svelte/transition";
     import type { Settings } from "./storage.svelte";
-    import type { WeatherProblem } from "./weather";
+    import type { Weather, WeatherProblem } from "./weather";
     import "./settings/settings.css";
+    import "./ui/ui.css";
     import Segmented from "./Segmented.svelte";
-
-    import { ms, pop, still } from "./motion";
+    import { ms, pop } from "./motion";
+    import { WEB } from "./permissions.svelte";
     import LookTab from "./settings/LookTab.svelte";
     import DataTab from "./settings/DataTab.svelte";
     import SearchTab from "./settings/SearchTab.svelte";
@@ -19,6 +19,10 @@
         settings: Settings;
         themeSource: "policy" | "own" | "no-access" | "no-policy" | null;
         weatherIssue?: WeatherProblem;
+        weatherBusy?: boolean;
+        /** the current location in use, with the city on Auto */
+        found?: Weather | null;
+        onrelocate?: () => void;
         emphasize: () => void;
         glass?: boolean;
         onclose: () => void;
@@ -30,6 +34,9 @@
         settings = $bindable(),
         themeSource,
         weatherIssue = null,
+        weatherBusy = false,
+        found = null,
+        onrelocate,
         emphasize,
         glass = false,
         onclose,
@@ -37,93 +44,48 @@
         replayIntro,
     }: Props = $props();
 
-    type Tab = "look" | "shortcuts" | "widgets" | "search" | "data";
-    const tabs: { value: Tab; label: string }[] = [
-        { value: "look", label: t("look") },
-        { value: "shortcuts", label: t("shortcuts") },
-        { value: "widgets", label: t("widgets") },
+    type Tab = "search" | "look" | "widgets" | "shortcuts" | "data";
+
+    // the command panel stands in for the logo and shortcut rows: their settings only show without it
+    const oldPage = $derived(WEB || !settings.panel);
+
+    const tabs: { value: Tab; label: string }[] = $derived([
         { value: "search", label: t("search") },
-        { value: "data", label: t("data") },
-    ];
+        { value: "look", label: t("appearance") },
+        { value: "widgets", label: t("clock_weather") },
+        ...(oldPage ? [{ value: "shortcuts" as const, label: t("shortcuts") }] : []),
+        { value: "data", label: t("about") },
+    ]);
 
-    let tab: Tab = $state(
+    let chosen: Tab = $state(
         (() => {
             try {
-                const fromHash = location.hash.match(/^#settings-(\w+)/)?.[1] as Tab | undefined;
-                if (fromHash && tabs.some((t) => t.value === fromHash)) return fromHash;
-                return (localStorage.getItem("settings-tab") as Tab) || "look";
+                const fromHash = location.hash.match(/^#settings-(\w+)/)?.[1];
+                return ((fromHash ?? localStorage.getItem("settings-tab")) as Tab) || "search";
             } catch {
-                return "look";
+                return "search";
             }
         })(),
     );
+    // a remembered tab that isn't offered now (Shortcuts, with the panel on) opens the first one
+    const tab = $derived(tabs.some((x) => x.value === chosen) ? chosen : "search");
 
     $effect(() => {
         try {
-            localStorage.setItem("settings-tab", tab);
-        } catch {}
-    });
-
-    // simple shows the settings most people use; advanced all of them (a per-device preference)
-    let advanced = $state(
-        (() => {
-            try {
-                return localStorage.getItem("settings-advanced") === "1";
-            } catch {
-                return false;
-            }
-        })(),
-    );
-    $effect(() => {
-        try {
-            localStorage.setItem("settings-advanced", advanced ? "1" : "0");
+            localStorage.setItem("settings-tab", chosen);
         } catch {}
     });
 
     let panel: HTMLElement | undefined = $state();
 
-    // tab switch morph: the body animates to the new content height while the new
-    // pane slides in from the side of the tab you moved to
-    let contentH = $state(0);
-    let morph = $state(false);
-    $effect(() => {
-        // only animate after the first layout, not on open
-        if (contentH && !untrack(() => morph)) requestAnimationFrame(() => (morph = true));
-    });
-
-    // Prism-style swap (like its CopyIcon/Tooltip): the old pane shrinks and fades out
-    // while the new one grows in, 0.2s ease, while the body eases to the new height
-    function swapIn(_node: Element) {
-        if (!morph || still()) return { duration: 0 };
-        return {
-            duration: ms(200),
-            easing: cubicOut,
-            css: (e: number) => {
-                return `opacity: ${e}; transform: scale(${0.96 + 0.04 * e});`;
-            },
-        };
-    }
-
-    function swapOut(_node: Element) {
-        if (!morph || still()) return { duration: 0 };
-        return {
-            duration: ms(150),
-            easing: cubicOut,
-            css: (e: number) => {
-                // out of the flow so the new pane takes its place right away
-                return `position: absolute; inset: var(--gap-1) var(--gap-4) auto; opacity: ${e}; transform: scale(${0.96 + 0.04 * e});`;
-            },
-        };
-    }
-
     function onPointerDown(e: PointerEvent) {
         const target = e.target as Element | null;
-        if (panel && target && !panel.contains(target) && !target.closest(".corner, .undo-toast")) onclose();
+        if (panel && target && !panel.contains(target) && !target.closest(".corner, .undo-toast, .ui-menu")) onclose();
     }
 </script>
 
 <svelte:window
-    onkeydown={(e) => e.key === "Escape" && onclose()}
+    onkeydown={(e) => e.key === "Escape" && !e.defaultPrevented && onclose()}
     onpointerdown={onPointerDown}
 />
 
@@ -135,60 +97,52 @@
 >
     <header>
         <Text variant="subheading">{t("settings")}</Text>
-        <Segmented
-            small
-            label={t("settings_mode")}
-            options={[
-                { value: "simple", label: t("simple") },
-                { value: "advanced", label: t("advanced") },
-            ]}
-            bind:value={() => (advanced ? "advanced" : "simple"), (v) => (advanced = v === "advanced")}
-        />
+        <span class="badge">BEN</span>
+        <button type="button" class="close" aria-label={t("close")} title={t("close")} onclick={onclose}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12" /></svg>
+        </button>
     </header>
 
-    <div class="body" style:height={contentH ? `${contentH}px` : undefined} class:morph>
-        <div class="content" bind:clientHeight={contentH}>
+    <div class="switcher">
+        <Segmented label={t("settings_section")} options={tabs} value={tab} onchange={(value) => (chosen = value)} />
+    </div>
+
+    <div class="body" role="tabpanel">
         {#key tab}
-        <div class="pane" in:swapIn out:swapOut>
+        <div class="pane" in:fade={{ duration: ms(140) }}>
         {#if tab === "look"}
-            <LookTab bind:settings {themeSource} {emphasize} {advanced} {replayIntro} />
+            <LookTab bind:settings {themeSource} {emphasize} {replayIntro} {oldPage} />
         {:else if tab === "shortcuts"}
-            <ShortcutsTab bind:settings {emphasize} {onclose} {onaddshortcuts} {advanced} />
+            <ShortcutsTab bind:settings {emphasize} {onclose} {onaddshortcuts} />
         {:else if tab === "widgets"}
-            <WidgetsTab bind:settings {emphasize} {advanced} {weatherIssue} />
+            <WidgetsTab bind:settings {emphasize} {weatherIssue} {weatherBusy} {found} {onrelocate} />
         {:else if tab === "data"}
             <DataTab bind:settings {emphasize} />
         {:else}
-            <SearchTab bind:settings {emphasize} {advanced} />
+            <SearchTab bind:settings {emphasize} {oldPage} />
         {/if}
         </div>
         {/key}
-        </div>
     </div>
-
-    <footer>
-        <Segmented options={tabs} bind:value={tab} label={t("settings_section")} />
-    </footer>
 </aside>
 
 <style>
+    /* a full-height sheet on the right: the page stays in view while you change it */
     .panel {
         position: fixed;
+        top: 16px;
         right: 16px;
         bottom: 68px;
         z-index: 4;
         display: flex;
         flex-direction: column;
-        width: min(calc(100vw - 32px), 400px);
-        max-height: calc(100vh - 88px);
+        width: min(calc(100vw - 32px), 440px);
         overflow: hidden;
-        border-radius: var(--card-border-radius);
-        /* like Prism's tooltip: the corner pointing at the button is the sharp one */
-        border-bottom-right-radius: 6px;
-        background: var(--background);
+        border-radius: 18px;
+        background: var(--panel-surface, var(--background));
         outline: 1.5px solid var(--helium-elevated-10);
         outline-offset: -1.5px;
-        box-shadow: 4px 4px 24px 0 var(--tooltip-shadow);
+        box-shadow: 4px 4px 32px 0 var(--tooltip-shadow);
         transform-origin: bottom right;
     }
 
@@ -203,42 +157,12 @@
         backdrop-filter: none;
     }
 
-    /* title and the Simple/Advanced switch share one row */
     header {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        justify-content: space-between;
         gap: var(--gap-2);
         padding: var(--gap-3) var(--gap-3) var(--gap-2) var(--gap-4);
         flex: none;
-    }
-
-    footer {
-        flex: none;
-        padding: var(--gap-3) var(--gap-4) var(--gap-4);
-        container-type: inline-size;
-    }
-
-    /* tabs as wide as their names, so longer ones fit on a phone-narrow panel */
-    footer :global(.segmented button) {
-        flex: 1 1 auto;
-    }
-
-    @container (max-width: 340px) {
-        footer :global(.segmented button) {
-            padding-inline: 4px;
-            font-size: 13px;
-        }
-    }
-
-    /* the panel is 100vw - 32px wide up to 400px: below 365px the small segmented controls
-       get tighter so four options still fit a row */
-    @media (max-width: 364px) {
-        .content :global(.segmented.small button) {
-            padding-inline: 6px;
-            font-size: 12.5px;
-        }
     }
 
     header :global(h4) {
@@ -247,26 +171,73 @@
         font-weight: 600;
     }
 
+    .badge {
+        padding: 2px 8px;
+        border-radius: 7px;
+        background: var(--helium-elevated-10);
+        color: var(--secondary);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+    }
+
+    .close {
+        border: none;
+        background: none;
+        color: var(--secondary);
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .close {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        margin-left: auto;
+        padding: 0;
+        border-radius: 9px;
+    }
+
+    /* the same side edges as the rows below */
+    .switcher {
+        flex: none;
+        padding: 0 var(--gap-4) var(--gap-3);
+        border-bottom: 1px solid var(--helium-elevated-10);
+    }
+
+    .close:hover {
+        background: var(--helium-elevated-7);
+        color: var(--primary);
+    }
+
+    .close:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+    }
+
     .body {
-        flex: 0 1 auto;
+        flex: 1 1 auto;
         min-height: 0;
-        overflow-x: hidden;
         overflow-y: auto;
-    }
-
-    .body.morph {
-        transition: height calc(0.2s * var(--motion, 1)) ease;
-    }
-
-    .content {
-        position: relative;
-        padding: var(--gap-1) var(--gap-4) var(--gap-4);
+        overscroll-behavior: contain;
     }
 
     .pane {
-        transform-origin: top center;
         display: flex;
         flex-direction: column;
         gap: var(--gap-4);
+        padding: var(--gap-3) var(--gap-4) var(--gap-4);
+    }
+
+    /* four small choices still fit a row on a phone-narrow sheet */
+    @media (max-width: 400px) {
+        .switcher {
+            padding-inline: var(--gap-2);
+        }
+
+        .body :global(button.ui-choice-item) {
+            padding-inline: 6px;
+        }
     }
 </style>

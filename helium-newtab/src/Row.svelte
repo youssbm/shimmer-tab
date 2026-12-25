@@ -2,10 +2,10 @@
     import type { Snippet } from "svelte";
 
     // A settings row with a control on the right; matches Prism's Toggle rows.
-    let { name, desc, children }: { name: string; desc?: string; children: Snippet } = $props();
+    let { name, desc, stack = false, children }: { name: string; desc?: string; stack?: boolean; children: Snippet } = $props();
 </script>
 
-<div class="row">
+<div class={["row", stack && "stack"]}>
     <div class="text">
         <h4>{name}</h4>
         {#if desc}<p>{desc}</p>{/if}
@@ -36,5 +36,13 @@
         flex-shrink: 0;
         max-width: 100%;
         margin-left: auto;
+    }
+
+    .stack .text {
+        flex-basis: 100%;
+    }
+
+    .stack .control {
+        width: 100%;
     }
 </style>

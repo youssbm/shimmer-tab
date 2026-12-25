@@ -119,6 +119,8 @@ function apply(seed: string) {
         if (fromPicture && OWN.includes(prop)) root.removeProperty(prop);
         else root.setProperty(prop, accent && ACCENT.includes(prop) ? accent[scheme][prop] : color);
     }
+    // the command panel's accent follows these colors (panel.css)
+    root.setProperty("--panel-accent", root.getPropertyValue("--helium-elevated"));
     applied = key;
     return true;
 }
@@ -242,7 +244,7 @@ export function onSchemeChange(fn: () => void) {
 export function clearBrowserTheme() {
     const had = applied !== "";
     const root = document.documentElement.style;
-    for (const prop of Object.keys(map)) root.removeProperty(prop);
+    for (const prop of [...Object.keys(map), "--panel-accent"]) root.removeProperty(prop);
     applied = "";
     lastSeed = "";
     palette = null;

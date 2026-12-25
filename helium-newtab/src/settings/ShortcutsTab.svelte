@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { Button, Toggle } from "@imput/helium-prism";
+    import Toggle from "../ui/Switch.svelte";
+    import Button from "../ui/Button.svelte";
     import { t } from "../i18n";
     import { grow } from "../motion";
     import { grant, perms, revoke, WEB } from "../permissions.svelte";
@@ -10,8 +11,8 @@
     import List from "./List.svelte";
     import PermToggle from "./PermToggle.svelte";
 
-    type Props = { settings: Settings; emphasize: () => void; onclose: () => void; onaddshortcuts: () => void; advanced: boolean };
-    let { settings = $bindable(), emphasize, onclose, onaddshortcuts, advanced }: Props = $props();
+    type Props = { settings: Settings; emphasize: () => void; onclose: () => void; onaddshortcuts: () => void };
+    let { settings = $bindable(), emphasize, onclose, onaddshortcuts }: Props = $props();
 
     // mirrors the optional permission, which can also change from the browser's side
     let sitesAccess = $state(perms.sites);
@@ -41,8 +42,6 @@
                     }}>{t("add")}</Button
                 >
             </Row>
-            {#if advanced}
-                <div class="more" transition:grow>
             <Toggle bind:checked={settings.shortcutKeys} onchange={emphasize} name={t("number_keys")} desc={t("number_keys_desc")} />
             <Toggle
                 checked={settings.iconStyle === "contained"}
@@ -63,13 +62,11 @@
                     desc={t("read_sites_own_hq")}
                 />
             {/if}
-                </div>
-            {/if}
         </div>
     {/if}
 </List>
 
-{#if !WEB && advanced}
+{#if !WEB}
     <Section title={t("history")}>
         <List>
             <PermToggle

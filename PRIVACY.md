@@ -11,7 +11,8 @@ and no server of its own. Nothing you do on the page is sent to the developer.
   them between your own devices if you use browser sync. A copy is kept in local storage so
   the page draws correctly on its first frame.
 - **Your wallpaper picture or GIF** is stored in this browser only (IndexedDB, plus a few brightness numbers measured from it in localStorage); it is never uploaded or synced.
-- **Icon, weather and top sites caches** are kept in local storage on your device.
+- **Icon, weather and top sites caches** are kept in local storage on your device, as is the
+  last location found with Location on Auto. It is never synced.
 - **Most visited sites** (optional) are read from your browser with the `topSites` API and
   only shown on the page. They are never sent anywhere.
 - **Exported settings** are saved as a file on your computer only when you click Export.
@@ -22,7 +23,8 @@ The page talks to third parties only to show what you asked for:
 
 | When | Request goes to | What it sends |
 |---|---|---|
-| Weather is turned on, or the weather wallpaper is picked | [Open-Meteo](https://open-meteo.com) (geocoding and forecast APIs) | The city name you typed and its coordinates; no device location is used |
+| Weather is turned on, or the weather wallpaper is picked | [Open-Meteo](https://open-meteo.com) (geocoding and forecast APIs) | The city name you typed and its coordinates. With Location on Auto, the coordinates of your current location (to two decimals, about 1 km) |
+| Location is set to Auto | [BigDataCloud](https://www.bigdatacloud.com) (client-side reverse geocoding), and [ipwho.is](https://ipwho.is) as a backup | The coordinates your device reports, to get the city's name. If the device gives none, a plain request, from which they estimate the city by your IP address |
 | A shortcut's logo is shown | [svgl.app](https://svgl.app) | Which logo file to download (for example `github_dark.svg`) |
 | "Icons for every site" is turned on | The websites in your shortcuts and most visited list | A normal request for the site's page, web app manifest and icon files, without cookies |
 | "Check for updates" is turned on (on by default only when installed from the zip, off for store installs) | [GitHub](https://github.com) (releases API) | A plain request for the latest release of this extension, at most once a day; no cookies or identifiers |
@@ -37,6 +39,7 @@ privacy policies apply to them.
 - `storage`: save your settings and caches.
 - `search`: send searches to your default search engine.
 - `favicon`: show the browser's own small site icons.
+- `geolocation`: find the city for the weather. Used only with Location on Auto.
 - Access to `svgl.app`: download vector logos for popular services.
 - Optional, asked for when you turn the matching option on:
   - `topSites` for **Most visited**.

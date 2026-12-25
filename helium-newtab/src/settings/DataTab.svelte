@@ -1,9 +1,7 @@
 <script lang="ts">
-    import { Button, Link, Toggle } from "@imput/helium-prism";
+    import Button from "../ui/Button.svelte";
     import { t } from "../i18n";
     import { pop } from "../motion";
-    import { WEB } from "../permissions.svelte";
-    import { fromZip } from "../updates";
     import { version } from "../../package.json";
     import { offerUndo } from "../undo.svelte";
     import { exportSettings, importSettings, resetSettings } from "../backup.svelte";
@@ -52,6 +50,20 @@
     }
 </script>
 
+<Section title={t("this_build")}>
+    <List>
+        <Row name="Shimmer Tab BEN" desc="{t('fork_line')} · {t('version', { version })}">
+            {#snippet children()}{/snippet}
+        </Row>
+        <Row name={t("fork_repo")} desc="github.com/youssbm/shimmer-tab">
+            <Button href="https://github.com/youssbm/shimmer-tab">GitHub ↗</Button>
+        </Row>
+        <Row name={t("source_repo")} desc={t("source_repo_desc")}>
+            <Button href="https://github.com/dmitthedazed/shimmer-tab">GitHub ↗</Button>
+        </Row>
+    </List>
+</Section>
+
 <Section title={t("backup")}>
     <List>
         <Row name={t("export")} desc={t("settings_and_shortcuts_as")}>
@@ -83,21 +95,9 @@
 <Section title={t("reset")}>
     <List>
         <Row name={t("defaults")} desc={t("your_shortcuts_are_reset")}>
-            <Button onclick={reset} class={[confirmReset && "danger"]}>
+            <Button danger={confirmReset} onclick={reset}>
                 {confirmReset ? t("sure") : t("reset")}
             </Button>
-        </Row>
-    </List>
-</Section>
-
-<Section title={t("about")}>
-    <List>
-        {#if !WEB && fromZip()}
-            <Toggle bind:checked={settings.updateCheck} onchange={emphasize} name={t("check_for_updates")} desc={t("check_for_updates_desc")} />
-        {/if}
-        <!-- one row: name, version and author, the project page on the right -->
-        <Row name="Shimmer Tab" desc="{t('version', { version })} · {t('made_by')} Dmytrii Savin">
-            <Link href="https://github.com/dmitthedazed/shimmer-tab">GitHub</Link>
         </Row>
     </List>
 </Section>

@@ -1,13 +1,17 @@
 import { t } from "./i18n";
-// Current weather from Open-Meteo (no key) for a manually set city.
+import { geocode, locate, placeStamp, type Source } from "./location";
+// Current weather from Open-Meteo (no key), for a typed city or the current location.
 export type Weather = {
     temp: number;
     code: number;
     day: boolean;
     /** local hour at the place, 0..24 */
     hour?: number;
+    /** empty when the current location has no name */
     place: string;
     country?: string;
+    /** how the current location was found (Auto only) */
+    source?: Source;
     feels?: number;
     humidity?: number;
     wind?: number;
@@ -25,6 +29,8 @@ const BACKOFF = 60 * 1000;
 
 /** why the last fetch for a city came back empty; shown under the city in the settings */
 export type WeatherProblem = "city" | "offline" | null;
+/** the city setting, or Auto */
+export type Where = { auto: boolean; city: string };
 let problem: WeatherProblem = null;
 export const weatherProblem = () => problem;
 
@@ -35,58 +41,59 @@ function failed(key: string, why: Exclude<WeatherProblem, null>) {
     } catch {}
 }
 
-type Place = { lat: number; lon: number; name: string; country?: string };
-
-async function geocode(city: string): Promise<Place | null> {
-    const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
-    url.searchParams.set("name", city);
-    url.searchParams.set("count", "1");
-    url.searchParams.set("language", navigator.language.split("-")[0] || "en");
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    const hit = (await res.json()).results?.[0];
-    return hit ? { lat: hit.latitude, lon: hit.longitude, name: hit.name, country: hit.country } : null;
-}
-
-
 // Open-Meteo's `current.time` is the place's own clock ("2026-10-26T08:15")
 const hourOf = (time: unknown) => {
     const m = typeof time === "string" ? /T(\d\d):(\d\d)/.exec(time) : null;
     return m ? Number(m[1]) + Number(m[2]) / 60 : undefined;
 };
 
+// "|auto" can't be a city: the key of a typed one never holds a bar
+const keyOf = (where: Where, fahrenheit: boolean) =>
+    `${where.auto ? "|auto" : where.city.trim().toLowerCase()}|${fahrenheit}`;
+
 /** Last fetched weather for these settings, even if stale; for the first frame. */
-export function peekWeather(city: string, fahrenheit: boolean): Weather | null {
+export function peekWeather(where: Where, fahrenheit: boolean): Weather | null {
     try {
         const cached = JSON.parse(localStorage.getItem(CACHE) ?? "null");
-        return cached?.key === `${city.trim().toLowerCase()}|${fahrenheit}` ? cached.weather : null;
+        return cached?.key === keyOf(where, fahrenheit) ? cached.weather : null;
     } catch {
         return null;
     }
 }
 
-export async function getWeather(city: string, fahrenheit: boolean): Promise<Weather | null> {
-    const key = `${city.trim().toLowerCase()}|${fahrenheit}`;
+/** `moved` (Auto) is called when a better location turns up after this has answered. */
+export async function getWeather(
+    where: Where,
+    fahrenheit: boolean,
+    force = false,
+    moved?: () => void,
+): Promise<Weather | null> {
+    const key = keyOf(where, fahrenheit);
+    const stale = peekWeather(where, fahrenheit);
     try {
         const cached = JSON.parse(localStorage.getItem(CACHE) ?? "null");
-        if (cached?.key === key && Date.now() - cached.at < MAX_AGE) return (problem = null), cached.weather;
+        const current = !where.auto || cached?.stamp === placeStamp();
+        if (!force && current && cached?.key === key && Date.now() - cached.at < MAX_AGE)
+            return (problem = null), cached.weather;
     } catch {}
 
     problem = null;
-    if (!city.trim()) return null;
-    const stale = peekWeather(city, fahrenheit);
+    if (!where.auto && !where.city.trim()) return null;
     try {
-        // per city, so typing a new one is never held back
+        // per city, so typing a new one is never held back; only a failure waits, so a second
+        // tab opened while the first is still asking gets the weather too
         const last = JSON.parse(localStorage.getItem(ATTEMPT) ?? "null");
-        if (last?.key === key && Date.now() - last.at < BACKOFF) return (problem = last.problem ?? null), stale;
-        localStorage.setItem(ATTEMPT, JSON.stringify({ key, at: Date.now() }));
+        if (!force && last?.key === key && last.problem && Date.now() - last.at < BACKOFF)
+            return (problem = last.problem), stale;
     } catch {}
 
     try {
-        const place = await geocode(city.trim());
-        if (!place) return failed(key, "city"), null;
+        const spot = where.auto ? await locate(force, moved) : null;
+        const place = where.auto ? spot : await geocode(where.city.trim());
+        if (!place) return failed(key, where.auto ? "offline" : "city"), where.auto ? stale : null;
         const url = new URL("https://api.open-meteo.com/v1/forecast");
-        url.searchParams.set("latitude", String(place.lat));
-        url.searchParams.set("longitude", String(place.lon));
+        url.searchParams.set("latitude", place.lat.toFixed(2));
+        url.searchParams.set("longitude", place.lon.toFixed(2));
         url.searchParams.set(
             "current",
             "temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
@@ -111,6 +118,7 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
             hour: hourOf(current.time),
             place: place.name,
             country: place.country,
+            source: spot?.source,
             feels: round(current.apparent_temperature),
             humidity: round(current.relative_humidity_2m),
             wind: round(current.wind_speed_10m),
@@ -120,7 +128,8 @@ export async function getWeather(city: string, fahrenheit: boolean): Promise<Wea
             unit: fahrenheit ? "F" : "C",
         };
         try {
-            localStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), weather }));
+            const stamp = where.auto ? placeStamp() : undefined;
+            localStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), stamp, weather }));
             localStorage.removeItem(ATTEMPT);
         } catch {}
         return weather;

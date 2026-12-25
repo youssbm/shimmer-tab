@@ -1,8 +1,10 @@
 <script lang="ts" generics="T extends string">
+    import { Slider } from "bits-ui";
     import type { Snippet } from "svelte";
 
-    // A stepped slider over a few named stops (Settings → Look → Effects). The range input
-    // carries keyboard and screen reader support; the stop names under it are click targets.
+    // A stepped slider over a few named stops (Settings → Look → Effects): Bits UI's Slider in
+    // shadcn's look (ui/ui.css). The thumb carries keyboard and screen reader support; the stop
+    // names under it are click targets.
     type Props = {
         options: { value: T; label: string; desc?: string }[];
         value: T;
@@ -35,17 +37,10 @@
             {@render action?.()}
         </div>
     {/if}
-    <input
-        type="range"
-        min="0"
-        {max}
-        step="1"
-        value={index}
-        aria-label={label}
-        aria-valuetext={options[index]?.label}
-        style:--fill="{max ? (index / max) * 100 : 0}%"
-        oninput={(e) => set(e.currentTarget.valueAsNumber)}
-    />
+    <Slider.Root type="single" class="ui-slider" min={0} {max} step={1} bind:value={() => index, set}>
+        <span class="ui-slider-track"><Slider.Range class="ui-slider-range" /></span>
+        <Slider.Thumb index={0} class="ui-slider-thumb" aria-label={label} aria-valuetext={options[index]?.label} />
+    </Slider.Root>
     <div class="labels" aria-hidden="true">
         {#each options as option, i (option.value)}
             <button
@@ -70,50 +65,6 @@
         flex-direction: column;
         gap: var(--gap-1);
         padding: 14px 16px 12px;
-    }
-
-    input {
-        appearance: none;
-        width: 100%;
-        height: 24px;
-        margin: 0;
-        background: transparent;
-        cursor: pointer;
-        outline: none;
-    }
-
-    input::-webkit-slider-runnable-track {
-        height: 6px;
-        border-radius: 3px;
-        background: linear-gradient(
-            to right,
-            var(--helium-elevated) var(--fill),
-            var(--helium-elevated-15) var(--fill)
-        );
-    }
-
-    input::-webkit-slider-thumb {
-        appearance: none;
-        width: 18px;
-        height: 18px;
-        margin-top: -6px;
-        border-radius: 50%;
-        background: var(--helium-elevated);
-        border: 3px solid var(--background);
-        box-shadow: 0 0 0 1px var(--helium-elevated-40), 0 2px 6px var(--tooltip-shadow);
-        transition: scale calc(0.15s * var(--motion, 1)) cubic-bezier(0.215, 0.61, 0.355, 1), box-shadow calc(0.15s * var(--motion, 1));
-    }
-
-    input:hover::-webkit-slider-thumb {
-        scale: 1.06;
-    }
-
-    input:active::-webkit-slider-thumb {
-        scale: 1.12;
-    }
-
-    input:focus-visible::-webkit-slider-thumb {
-        box-shadow: 0 0 0 1px var(--helium-elevated-40), 0 0 0 4px var(--helium-elevated-40);
     }
 
     /* each name sits under its stop: the thumb's center runs 9px in from either end */
