@@ -1,12 +1,16 @@
 # Privacy policy
 
-_Shimmer Tab for Helium, last updated October 29, 2026_
+_Shimmer Tab BEN, a fork of Shimmer Tab for Helium. Last updated December 25, 2026_
 
 Shimmer Tab replaces your browser's new tab page. It has no account, no analytics, no ads
 and no server of its own. Nothing you do on the page is sent to the developer.
 
 ## What stays in your browser
 
+- **Open tabs, bookmarks, history and recently closed tabs** are read from your browser to
+  list and search them under the search bar. The matching happens on your computer, and they
+  are never sent anywhere.
+- **Your clipboard** is read only to keep a Ctrl+V you pressed before the new tab was ready.
 - **Settings and shortcuts** are saved with `chrome.storage.sync`, so your browser can sync
   them between your own devices if you use browser sync. A copy is kept in local storage so
   the page draws correctly on its first frame.
@@ -27,7 +31,6 @@ The page talks to third parties only to show what you asked for:
 | Location is set to Auto | [BigDataCloud](https://www.bigdatacloud.com) (client-side reverse geocoding), and [ipwho.is](https://ipwho.is) as a backup | The coordinates your device reports, to get the city's name. If the device gives none, a plain request, from which they estimate the city by your IP address |
 | A shortcut's logo is shown | [svgl.app](https://svgl.app) | Which logo file to download (for example `github_dark.svg`) |
 | "Icons for every site" is turned on | The websites in your shortcuts and most visited list | A normal request for the site's page, web app manifest and icon files, without cookies |
-| "Check for updates" is turned on (on by default only when installed from the zip, off for store installs) | [GitHub](https://github.com) (releases API) | A plain request for the latest release of this extension, at most once a day; no cookies or identifiers |
 | You search | The search engine you chose in settings (your browser's default unless you pick another), or the site of a bang you used | Your search text, the same as searching from the address bar |
 | "Suggestions" is turned on (off by default) | The suggestion service of the engine you chose | What you type in the search bar, after a short pause, without cookies |
 
@@ -39,6 +42,9 @@ privacy policies apply to them.
 - `storage`: save your settings and caches.
 - `search`: send searches to your default search engine.
 - `favicon`: show the browser's own small site icons.
+- `tabs`, `bookmarks`, `history`, `sessions`: list and search open tabs, bookmarks, history and
+  recently closed tabs.
+- `clipboardRead`: paste what you asked to paste before the new tab was ready.
 - `geolocation`: find the city for the weather. Used only with Location on Auto.
 - Access to `svgl.app`: download vector logos for popular services.
 - Optional, asked for when you turn the matching option on:
@@ -57,4 +63,4 @@ for advertising, credit scoring or anything unrelated to drawing your new tab pa
 
 ## Contact
 
-Questions or issues: [github.com/dmitthedazed/shimmer-tab/issues](https://github.com/dmitthedazed/shimmer-tab/issues)
+This is a personal fork: [github.com/youssbm/shimmer-tab](https://github.com/youssbm/shimmer-tab)
