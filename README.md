@@ -52,7 +52,11 @@ The page uses your device's location. If the device gives none, it estimates the
 
 ## Install
 
-This fork is not in the Chrome Web Store, so you build it yourself. You need git and Node.js 22.12 or newer.
+This fork is not in the Chrome Web Store. You add it to the browser yourself, from a folder on your computer.
+
+### 1. Make the folder
+
+You need git and Node.js 22.12 or newer.
 
 ```sh
 git clone https://github.com/youssbm/shimmer-tab.git
@@ -61,9 +65,19 @@ npx -y pnpm@12 install --frozen-lockfile
 npx -y pnpm@12 build
 ```
 
-Then open `helium://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `helium-newtab/dist`. If you also have the original Shimmer Tab installed, turn it off, since both replace the new tab page.
+The folder to install is `shimmer-tab/helium-newtab/dist`.
 
-To update, run `git pull`, build again and reload the extension.
+### 2. Drop it into the browser
+
+1. Open `helium://extensions`.
+2. Turn on **Developer mode**, at the top right.
+3. Drag the `dist` folder from your file manager and drop it on that page.
+
+If dropping does nothing, click **Load unpacked** and pick the same folder.
+
+Keep the folder where it is, because the browser runs the extension from it. If you also have the original Shimmer Tab installed, turn it off, since both replace the new tab page.
+
+To update, run `git pull` and the last two commands again, then reload the extension.
 
 Tested in Helium on Windows. It has not been tried on a Mac or Linux.
 
